@@ -218,8 +218,8 @@ function pagar() {
   // 🔥 NUEVO: DATOS AUTOMÁTICOS
   if (metodoPago === "Transferencia") {
     mensaje += `\n\n🏦 *Datos para transferencia:*`;
-    mensaje += `\nBanco: INVEX`;
-    mensaje += `\nCLABE: 059180131309685966`;
+    mensaje += `\nBanco: BBVA`;
+    mensaje += `\nCLABE: 012180 01576131777 3`;
     mensaje += `\n\n📸 *Envía tu comprobante por este medio*`;
   }
 
