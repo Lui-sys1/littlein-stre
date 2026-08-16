@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carrito - Littlefin Stream</title>
+<link rel="stylesheet" href="../css/styles.css">
+</head>
+
+<body>
+
+<header class="amazon-header carrito-header">
+
+  <div class="header-top">
+
+    </a>
+
+    <div class="carrito-title">
+<img src="../assets/images/logos/logo.png" class="logo-principal" alt="Littlefin">
+      <div>
+        <h1>Tu carrito</h1>
+        <p id="cantidad-productos">0 productos</p>
+      </div>
+    </div>
+
+  </div>
+
+</header>
+
+<main>
+
+<div class="carrito-page">
+
+<a href="../index.html" class="btn-regresar">← Volver a la tienda</a>
+  <h2>Resumen de tu compra</h2>
+
+  <!-- PRODUCTOS -->
+  <div id="lista-carrito"></div>
+
+  <!-- RESUMEN -->
+  <div class="resumen">
+    <p>
+      Subtotal
+      <span id="subtotal">$0</span>
+    </p>
+
+    <p>
+      Descuento
+      <span id="descuento">$0</span>
+    </p>
+
+    <h3>
+      Total
+      <span id="total">$0</span>
+    </h3>
+  </div>
+
+  <!-- MÉTODO DE PAGO -->
+  <div class="metodo-pago">
+
+    <p class="titulo-pago">
+      Selecciona tu método de pago
+    </p>
+
+    <div class="opciones">
+
+      <!-- TRANSFERENCIA -->
+      <button
+        onclick="seleccionarPago('Transferencia')"
+        id="btn-transferencia"
+        class="opcion-pago"
+      >
+        <span class="radio"></span>
+
+        <div class="info-pago">
+          <strong>Transferencia bancaria</strong>
+          <small>Pago directo a cuenta bancaria</small>
+        </div>
+      </button>
+
+      <!-- LINK -->
+      <button
+        onclick="seleccionarPago('Link de pago')"
+        id="btn-link"
+        class="opcion-pago"
+      >
+        <span class="radio"></span>
+
+        <div class="info-pago">
+          <strong>Link de pago</strong>
+          <small>Paga con tarjeta o transferencia</small>
+        </div>
+      </button>
+
+      <!-- EFECTIVO -->
+      <button
+        onclick="seleccionarPago('Efectivo')"
+        id="btn-efectivo"
+        class="opcion-pago"
+      >
+        <span class="radio"></span>
+
+        <div class="info-pago">
+          <strong>Efectivo</strong>
+          <small>Pago en efectivo acordado</small>
+        </div>
+      </button>
+
+    </div>
+
+    <!-- MÉTODO SELECCIONADO -->
+    <div id="metodo-seleccionado">
+      Ningún método seleccionado
+    </div>
+
+  </div>
+
+<!-- BOTONES -->
+<button onclick="pagar()" class="btn-pagar">
+  🔒 Finalizar compra segura
+</button>
+
+<button onclick="vaciarCarrito()" class="btn-vaciar">
+  🗑️ Vaciar carrito
+</button>
+
+</div>
+
+</main>
+
+<script src="../js/script.js"></script>
+
+<script>
+
+/* ================= RESTAURAR MÉTODO ================= */
+
+const metodoGuardado = localStorage.getItem("metodoPago");
+
+if (metodoGuardado) {
+
+  if (metodoGuardado === "Transferencia") {
+    document.getElementById("btn-transferencia")?.classList.add("activo");
+
+  } else if (metodoGuardado === "Link de pago") {
+    document.getElementById("btn-link")?.classList.add("activo");
+
+  } else if (metodoGuardado === "Efectivo") {
+    document.getElementById("btn-efectivo")?.classList.add("activo");
+  }
+
+  document.getElementById("metodo-seleccionado").textContent =
+    `Método seleccionado: ${metodoGuardado}`;
+}
+
+</script>
+
+</body>
+</html>
