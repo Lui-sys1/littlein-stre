@@ -283,8 +283,8 @@ function generarMensajePedido(datos) {
 
   // ENCABEZADO
   mensaje += "╭━━━━━━━━━━━━━━━━━━━━━━╮\n";
-  mensaje += "       🌊 LITTLEFIN STREAM\n";
-  mensaje += "       ✨ TICKET DE PEDIDO\n";
+  mensaje += "       LITTLEFIN STREAM\n";
+  mensaje += "       TICKET DE PEDIDO\n";
   mensaje += "╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n";
 
   // IDENTIFICACIÓN
