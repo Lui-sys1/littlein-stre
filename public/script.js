@@ -1,62 +1,103 @@
+
 let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
 
 /* ================= GUARDAR ================= */
+
 function guardarCarrito() {
   localStorage.setItem("carrito", JSON.stringify(carrito));
 }
 
 /* ================= AGREGAR ================= */
+
 function agregarCarrito(nombre, precio) {
-  carrito.push({ nombre, precio });
+  carrito.push({ nombre, precio: Number(precio) });
   guardarCarrito();
   actualizarContador();
   mostrarToast("Producto agregado 🛒");
 }
 
 /* ================= CONTADOR ================= */
+
 function actualizarContador() {
-  const contador = document.getElementById("contador") || document.getElementById("cart-count");
-  if (contador) {
-    contador.textContent = carrito.length;
-    // Animación de pulso
-    contador.style.animation = "pulse 0.6s ease-out";
+  const contador =
+    document.getElementById("contador") ||
+    document.getElementById("cart-count");
+
+  if (!contador) return;
+
+  contador.textContent = carrito.length;
+
+  if (!document.head.querySelector('style[data-pulse="true"]')) {
     const style = document.createElement("style");
-    style.innerHTML = `
+
+    style.setAttribute("data-pulse", "true");
+    style.textContent = `
       @keyframes pulse {
         0% { transform: scale(1); }
         50% { transform: scale(1.3); }
         100% { transform: scale(1); }
       }
     `;
-    if (!document.head.querySelector('style[data-pulse="true"]')) {
-      style.setAttribute('data-pulse', 'true');
-      document.head.appendChild(style);
-    }
+
+    document.head.appendChild(style);
   }
+
+  contador.style.animation = "none";
+  void contador.offsetWidth;
+  contador.style.animation = "pulse 0.6s ease-out";
 }
 
 /* ================= MÉTODO DE PAGO ================= */
-function seleccionarPago(metodo) {
-  localStorage.setItem("metodoPago", metodo);
 
-  // Quitar activos
-  document.getElementById("btn-transferencia")?.classList.remove("activo");
-  document.getElementById("btn-link")?.classList.remove("activo");
-  document.getElementById("btn-efectivo")?.classList.remove("activo");
+function actualizarMetodoPago(metodo) {
+  const botones = {
+    "Transferencia": "btn-transferencia",
+    "Link de pago": "btn-link",
+    "Efectivo": "btn-efectivo"
+  };
 
-  // Activar seleccionado
-  if (metodo === "Transferencia") {
-    document.getElementById("btn-transferencia")?.classList.add("activo");
+  Object.values(botones).forEach(id => {
+    document.getElementById(id)?.classList.remove("activo");
+  });
 
-  } else if (metodo === "Link de pago") {
-    document.getElementById("btn-link")?.classList.add("activo");
+  const botonSeleccionado = botones[metodo];
 
-  } else if (metodo === "Efectivo") {
-    document.getElementById("btn-efectivo")?.classList.add("activo");
+  if (botonSeleccionado) {
+    document.getElementById(botonSeleccionado)?.classList.add("activo");
+  }
+
+  const texto = document.getElementById("metodo-seleccionado");
+
+  if (texto) {
+    texto.textContent = metodo
+      ? `Método seleccionado: ${metodo}`
+      : "Ningún método seleccionado";
   }
 }
 
-/* ================= MOSTRAR ================= */
+function seleccionarPago(metodo) {
+  const metodosPermitidos = [
+    "Transferencia",
+    "Link de pago",
+    "Efectivo"
+  ];
+
+  if (!metodosPermitidos.includes(metodo)) return;
+
+  localStorage.setItem("metodoPago", metodo);
+  actualizarMetodoPago(metodo);
+}
+
+/* ================= RESTAURAR MÉTODO ================= */
+
+function restaurarMetodoPago() {
+  const metodoGuardado = localStorage.getItem("metodoPago");
+
+  actualizarMetodoPago(metodoGuardado);
+}
+
+/* ================= MOSTRAR CARRITO ================= */
+
 function mostrarCarrito() {
   const lista = document.getElementById("lista-carrito");
   const subtotalTexto = document.getElementById("subtotal");
@@ -70,57 +111,74 @@ function mostrarCarrito() {
   let subtotal = 0;
 
   carrito.forEach((item, index) => {
+    const precio = Number(item.precio) || 0;
+    subtotal += precio;
+
     const div = document.createElement("div");
     div.classList.add("item-carrito");
 
-div.innerHTML = `
-  <div class="item-left">
+    div.innerHTML = `
+      <div class="item-left">
+        <div class="item-logo">🎬</div>
 
-    <div class="item-logo">
-      🎬
-    </div>
+        <div class="item-info">
+          <span class="item-categoria">
+            Streaming Premium
+          </span>
 
-    <div class="item-info">
-      <span class="item-categoria">
-        Streaming Premium
-      </span>
+          <h4></h4>
+          <strong>${precio.toLocaleString("es-MX", {
+            style: "currency",
+            currency: "MXN"
+          })}</strong>
+        </div>
+      </div>
 
-      <h4>${item.nombre}</h4>
+      <button
+        onclick="eliminarProducto(${index})"
+        class="btn-eliminar"
+        aria-label="Eliminar producto"
+      >
+        🗑️
+      </button>
+    `;
 
-      <strong>$${item.precio}</strong>
-    </div>
-
-  </div>
-
-  <button
-    onclick="eliminarProducto(${index})"
-    class="btn-eliminar"
-  >
-    🗑️
-  </button>
-`;
+    // Insertar el nombre como texto para evitar interpretar HTML.
+    div.querySelector("h4").textContent = item.nombre;
 
     lista.appendChild(div);
-    subtotal += item.precio;
   });
 
   let descuento = 0;
-  if (carrito.length >= 6) descuento = 0.10;
-  else if (carrito.length >= 3) descuento = 0.05;
 
-  let descuentoMonto = subtotal * descuento;
-  let totalFinal = subtotal - descuentoMonto;
+  if (carrito.length >= 6) {
+    descuento = 0.10;
+  } else if (carrito.length >= 3) {
+    descuento = 0.05;
+  }
 
-  if (subtotalTexto) subtotalTexto.textContent = `$${subtotal.toFixed(2)}`;
-  if (descuentoTexto) descuentoTexto.textContent = `-$${descuentoMonto.toFixed(2)}`;
-  if (totalTexto) totalTexto.textContent = `$${totalFinal.toFixed(2)}`;
+  const descuentoMonto = subtotal * descuento;
+  const totalFinal = subtotal - descuentoMonto;
+
+  if (subtotalTexto) {
+    subtotalTexto.textContent = `$${subtotal.toFixed(2)}`;
+  }
+
+  if (descuentoTexto) {
+    descuentoTexto.textContent = `-$${descuentoMonto.toFixed(2)}`;
+  }
+
+  if (totalTexto) {
+    totalTexto.textContent = `$${totalFinal.toFixed(2)}`;
+  }
+
   const cantidadProductos =
-  document.getElementById("cantidad-productos");
+    document.getElementById("cantidad-productos");
 
-if (cantidadProductos) {
-  cantidadProductos.textContent =
-    `${carrito.length} productos`;
-}
+  if (cantidadProductos) {
+    cantidadProductos.textContent =
+      `${carrito.length} productos`;
+  }
 
   const btnPagar = document.querySelector(".btn-pagar");
 
@@ -131,83 +189,85 @@ if (cantidadProductos) {
 }
 
 /* ================= ELIMINAR ================= */
+
 function eliminarProducto(index) {
   carrito.splice(index, 1);
+
   guardarCarrito();
   mostrarCarrito();
   actualizarContador();
 }
 
 /* ================= VACIAR ================= */
+
 function vaciarCarrito() {
   carrito = [];
+
   guardarCarrito();
   mostrarCarrito();
   actualizarContador();
 }
 
 /* ================= GENERAR ID ================= */
+
 function generarID() {
   return "LF-" + Math.floor(10000 + Math.random() * 90000);
 }
 
 /* ================= FECHA ================= */
+
 function obtenerFecha() {
   return new Date().toLocaleDateString("es-MX");
 }
 
-/* ================= PAGAR ================= */
-let pagando = false;
+/* ================= CALCULAR TOTAL ================= */
 
-function pagar() {
-  if (pagando) return;
-  pagando = true;
+function calcularCompra() {
+  const subtotal = carrito.reduce(
+    (acumulado, item) => acumulado + (Number(item.precio) || 0),
+    0
+  );
 
-  if (carrito.length === 0) {
-    alert("Carrito vacío");
-    pagando = false;
-    return;
-  }
+  const descuento = carrito.length >= 6
+    ? 0.10
+    : carrito.length >= 3
+      ? 0.05
+      : 0;
 
-  let nombreCliente = localStorage.getItem("nombreCliente");
+  const descuentoMonto = subtotal * descuento;
+  const totalFinal = subtotal - descuentoMonto;
 
-  if (!nombreCliente) {
-    nombreCliente = prompt("Ingresa tu nombre:");
-    if (!nombreCliente) {
-      pagando = false;
-      return;
-    }
-    localStorage.setItem("nombreCliente", nombreCliente);
-  }
+  return {
+    subtotal,
+    descuentoMonto,
+    totalFinal
+  };
+}
 
-  let metodoPago = localStorage.getItem("metodoPago");
+/* ================= GENERAR MENSAJE ================= */
 
-  if (!metodoPago) {
-    alert("Selecciona un método de pago");
-    pagando = false;
-    return;
-  }
-
-  let idPedido = generarID();
-  let fecha = obtenerFecha();
-
-  localStorage.setItem("ultimoPedido", idPedido);
+function generarMensajePedido(datos) {
+  const {
+    idPedido,
+    fecha,
+    nombreCliente,
+    metodoPago,
+    subtotal,
+    descuentoMonto,
+    totalFinal
+  } = datos;
 
   let mensaje = "🧾 *Nuevo Pedido - Littlefin Stream*\n\n";
+
   mensaje += `📦 *ID de pedido:* ${idPedido}\n`;
   mensaje += `📅 *Fecha:* ${fecha}\n\n`;
   mensaje += `👤 *Cliente:*\n${nombreCliente}\n\n`;
 
   mensaje += "🛒 *Productos:*\n";
+
   carrito.forEach(item => {
-    mensaje += `• ${item.nombre} - $${item.precio}\n`;
+    mensaje += `• ${item.nombre} - $${Number(item.precio).toFixed(2)}\n`;
   });
-
-  let subtotal = carrito.reduce((a, b) => a + (b.precio || 0), 0);
-  let descuento = carrito.length >= 6 ? 0.10 : carrito.length >= 3 ? 0.05 : 0;
-
-  let descuentoMonto = subtotal * descuento;
-  let totalFinal = subtotal - descuentoMonto;
 
   mensaje += `\n💰 Subtotal: $${subtotal.toFixed(2)}`;
   mensaje += `\nDescuento: -$${descuentoMonto.toFixed(2)}`;
@@ -215,44 +275,64 @@ function pagar() {
 
   mensaje += `\n\n💳 Método de pago: ${metodoPago}`;
 
-  // 🔥 NUEVO: DATOS AUTOMÁTICOS
   if (metodoPago === "Transferencia") {
-    mensaje += `\n\n🏦 *Datos para transferencia:*`;
-    mensaje += `\nBanco: BBVA`;
-    mensaje += `\nCLABE: 012180 01576131777 3`;
-    mensaje += `\n\n📸 *Envía tu comprobante por este medio*`;
+    mensaje += "\n\n🏦 *Datos para transferencia:*";
+    mensaje += "\nBanco: BBVA";
+    mensaje += "\nCLABE: 012180 01576131777 3";
+    mensaje += "\n\n📸 *Envía tu comprobante por este medio*";
   }
 
-  mensaje += `\n\n📌 ¿Me confirmas disponibilidad?`;
-  mensaje += `\n\n🌐 https://www.littlefinstream.com/gracias.html`;
-  mensaje += `\n\n🙏 Gracias por tu pedido`;
+  mensaje += "\n\n📌 ¿Me confirmas disponibilidad?";
+  mensaje += "\n\n🌐 https://www.littlefinstream.com/gracias.html";
+  mensaje += "\n\n🙏 Gracias por tu pedido";
 
-  // 🔥 OVERLAY
+  return mensaje;
+}
+
+/* ================= OVERLAY ================= */
+
+function mostrarOverlay() {
+  const anterior = document.getElementById("overlay-proceso");
+
+  if (anterior) anterior.remove();
+
   const overlay = document.createElement("div");
   overlay.id = "overlay-proceso";
 
-  overlay.style.position = "fixed";
-  overlay.style.top = "0";
-  overlay.style.left = "0";
-  overlay.style.width = "100%";
-  overlay.style.height = "100%";
-  overlay.style.background = "rgba(0,0,0,0.85)";
-  overlay.style.display = "flex";
-  overlay.style.flexDirection = "column";
-  overlay.style.alignItems = "center";
-  overlay.style.justifyContent = "center";
-  overlay.style.color = "white";
-  overlay.style.zIndex = "9999";
-
   overlay.innerHTML = `
-    <div style="font-size:18px;margin-bottom:20px;">Procesando pedido...</div>
-    <div class="loader"></div>
+    <div class="contenido-overlay">
+      <div class="texto-overlay">Procesando pedido...</div>
+      <div class="loader"></div>
+    </div>
   `;
 
-  document.body.appendChild(overlay);
-
   const style = document.createElement("style");
-  style.innerHTML = `
+
+  style.textContent = `
+    #overlay-proceso {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      z-index: 9999;
+    }
+
+    .contenido-overlay {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .texto-overlay {
+      font-size: 18px;
+    }
+
     .loader {
       border: 5px solid #1f2937;
       border-top: 5px solid #22c55e;
@@ -261,35 +341,129 @@ function pagar() {
       height: 40px;
       animation: spin 1s linear infinite;
     }
+
     @keyframes spin {
       0% { transform: rotate(0deg); }
       100% { transform: rotate(360deg); }
     }
   `;
-  document.head.appendChild(style);
 
-  setTimeout(() => {
-    overlay.innerHTML = `
-      <div style="font-size:50px;">✅</div>
-      <div style="margin-top:10px;">Pedido enviado</div>
-    `;
-  }, 1500);
+  if (!document.getElementById("estilos-overlay")) {
+    style.id = "estilos-overlay";
+    document.head.appendChild(style);
+  }
 
-  const url = `https://wa.me/5212201467666?text=${encodeURIComponent(mensaje)}`;
+  document.body.appendChild(overlay);
 
-  setTimeout(() => {
-    vaciarCarrito();
-    window.location.href = url;
-  }, 2600);
+  return overlay;
 }
 
-/* ================= FIX REGRESO ================= */
+/* ================= PAGAR ================= */
+
+let pagando = false;
+
+function pagar() {
+  if (pagando) return;
+
+  if (carrito.length === 0) {
+    alert("Carrito vacío");
+    return;
+  }
+
+  const metodoPago = localStorage.getItem("metodoPago");
+
+  if (!metodoPago) {
+    alert("Selecciona un método de pago");
+    return;
+  }
+
+  let nombreCliente = localStorage.getItem("nombreCliente");
+
+  if (!nombreCliente) {
+    nombreCliente = prompt("Ingresa tu nombre:");
+
+    if (!nombreCliente || !nombreCliente.trim()) {
+      return;
+    }
+
+    nombreCliente = nombreCliente.trim();
+    localStorage.setItem("nombreCliente", nombreCliente);
+  }
+
+  const idPedido = generarID();
+  const fecha = obtenerFecha();
+
+  const {
+    subtotal,
+    descuentoMonto,
+    totalFinal
+  } = calcularCompra();
+
+  const mensaje = generarMensajePedido({
+    idPedido,
+    fecha,
+    nombreCliente,
+    metodoPago,
+    subtotal,
+    descuentoMonto,
+    totalFinal
+  });
+
+  // WhatsApp debe recibir el texto codificado en UTF-8.
+  const url = `https://wa.me/5212201467666?text=${encodeURIComponent(mensaje)}`;
+
+  pagando = true;
+
+  try {
+    localStorage.setItem("ultimoPedido", idPedido);
+
+    const overlay = mostrarOverlay();
+
+    setTimeout(() => {
+      const contenido = overlay.querySelector(".contenido-overlay");
+
+      if (contenido) {
+        contenido.innerHTML = `
+          <div style="font-size:50px;">✅</div>
+          <div>Pedido preparado</div>
+        `;
+      }
+    }, 1500);
+
+    setTimeout(() => {
+      // No vaciar el carrito antes de confirmar que se abrió WhatsApp.
+      try {
+        window.location.href = url;
+      } catch (error) {
+        console.error("Error al abrir WhatsApp:", error);
+        overlay.remove();
+        pagando = false;
+        alert("No fue posible abrir WhatsApp. Intenta nuevamente.");
+      }
+    }, 2600);
+
+  } catch (error) {
+    console.error("Error al preparar el pedido:", error);
+
+    document.getElementById("overlay-proceso")?.remove();
+    pagando = false;
+
+    alert("Ocurrió un error al preparar tu pedido. Intenta nuevamente.");
+  }
+}
+
+/* ================= REGRESO A LA PÁGINA ================= */
+
 window.addEventListener("pageshow", () => {
-  const overlay = document.querySelector("#overlay-proceso");
-  if (overlay) overlay.remove();
+  document.getElementById("overlay-proceso")?.remove();
 
   pagando = false;
+
+  carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+
   mostrarCarrito();
+  actualizarContador();
+  restaurarMetodoPago();
 });
 
 /* ================= BUSCADOR ================= */
@@ -297,43 +471,32 @@ window.addEventListener("pageshow", () => {
 const buscador = document.getElementById("buscador");
 
 if (buscador) {
-
   buscador.addEventListener("keyup", () => {
-
     const texto = buscador.value.toLowerCase();
 
-    const cards = document.querySelectorAll(".card");
+    document.querySelectorAll(".card").forEach(card => {
+      const contenido = card.textContent.toLowerCase();
 
-    cards.forEach(card => {
-
-      const contenido =
-        card.textContent.toLowerCase();
-
-      if (contenido.includes(texto)) {
-        card.style.display = "block";
-      } else {
-        card.style.display = "none";
-      }
-
+      card.style.display =
+        contenido.includes(texto) ? "block" : "none";
     });
-
   });
-
 }
 
+/* ================= VISIBILIDAD ================= */
 
-/* ================= EXTRA PRO ================= */
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
-    const overlay = document.querySelector("#overlay-proceso");
-    if (overlay) overlay.remove();
+    document.getElementById("overlay-proceso")?.remove();
     pagando = false;
   }
 });
 
 /* ================= TOAST ================= */
+
 function mostrarToast(texto) {
   const toast = document.createElement("div");
+
   toast.textContent = texto;
 
   toast.style.position = "fixed";
@@ -348,48 +511,59 @@ function mostrarToast(texto) {
   toast.style.boxShadow = "0 8px 20px rgba(34,197,94,0.35)";
   toast.style.animation = "slideIn 0.3s ease-out";
 
-  const style = document.createElement("style");
-  style.innerHTML = `
-    @keyframes slideIn {
-      from {
-        transform: translateX(400px);
-        opacity: 0;
+  if (!document.getElementById("estilos-toast")) {
+    const style = document.createElement("style");
+
+    style.id = "estilos-toast";
+    style.textContent = `
+      @keyframes slideIn {
+        from {
+          transform: translateX(400px);
+          opacity: 0;
+        }
+        to {
+          transform: translateX(0);
+          opacity: 1;
+        }
       }
-      to {
-        transform: translateX(0);
-        opacity: 1;
+
+      @keyframes slideOut {
+        from {
+          transform: translateX(0);
+          opacity: 1;
+        }
+        to {
+          transform: translateX(400px);
+          opacity: 0;
+        }
       }
-    }
-    @keyframes slideOut {
-      from {
-        transform: translateX(0);
-        opacity: 1;
-      }
-      to {
-        transform: translateX(400px);
-        opacity: 0;
-      }
-    }
-  `;
-  document.head.appendChild(style);
+    `;
+
+    document.head.appendChild(style);
+  }
 
   document.body.appendChild(toast);
 
   setTimeout(() => {
     toast.style.animation = "slideOut 0.3s ease-out";
+
     setTimeout(() => toast.remove(), 300);
   }, 2000);
 }
 
+/* ================= INICIALIZACIÓN ================= */
 
-
-/* ================= INIT ================= */
 actualizarContador();
 mostrarCarrito();
+restaurarMetodoPago();
 
-
-/*-------------APK-------------------------*/
+/* ================= SERVICE WORKER ================= */
 
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("/sw.js");
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/sw.js")
+      .catch(error => {
+        console.error("Error al registrar Service Worker:", error);
+      });
+  });
 }
