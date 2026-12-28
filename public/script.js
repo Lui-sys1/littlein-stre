@@ -288,18 +288,18 @@ function generarMensajePedido(datos) {
   mensaje += "╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n";
 
   // IDENTIFICACIÓN
-  mensaje += "🧾 *PEDIDO GENERADO*\n";
-  mensaje += `🆔 Folio: *${idPedido}*\n`;
-  mensaje += `📅 Fecha: ${fecha}\n\n`;
+  mensaje += " *PEDIDO GENERADO*\n";
+  mensaje += `  Folio: *${idPedido}*\n`;
+  mensaje += `  Fecha: ${fecha}\n\n`;
 
   // CLIENTE
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "👤 *DATOS DEL CLIENTE*\n";
+  mensaje += " *DATOS DEL CLIENTE*\n";
   mensaje += `${nombreCliente}\n\n`;
 
   // PRODUCTOS
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "🛍️ *DETALLE DE TU PEDIDO*\n\n";
+  mensaje += " *DETALLE DE TU PEDIDO*\n\n";
 
   carrito.forEach((item, index) => {
     mensaje += `${index + 1}. *${item.nombre}*\n`;
@@ -308,50 +308,50 @@ function generarMensajePedido(datos) {
 
   // RESUMEN
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "💰 *RESUMEN DE COMPRA*\n\n";
+  mensaje += " *RESUMEN DE COMPRA*\n\n";
   mensaje += `Subtotal: ${formatearMoneda(subtotal)}\n`;
   mensaje += `Descuento: -${formatearMoneda(descuentoMonto)}\n`;
   mensaje += "──────────────────────\n";
-  mensaje += `💵 *TOTAL A PAGAR: ${formatearMoneda(totalFinal)}*\n\n`;
+  mensaje += ` *TOTAL A PAGAR: ${formatearMoneda(totalFinal)}*\n\n`;
 
   // MÉTODO DE PAGO
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "💳 *MÉTODO DE PAGO*\n";
+  mensaje += " *MÉTODO DE PAGO*\n";
   mensaje += `${metodoPago}\n\n`;
 
   if (metodoPago === "Transferencia") {
-    mensaje += "🏦 *DATOS PARA TRANSFERENCIA*\n";
+    mensaje += " *DATOS PARA TRANSFERENCIA*\n";
     mensaje += `Banco: ${CONFIG.banco}\n`;
     mensaje += `CLABE: ${CONFIG.clabe}\n\n`;
-    mensaje += "📸 Envía tu comprobante por este medio.\n";
+    mensaje += " Envía tu comprobante por este medio.\n";
   }
 
   if (metodoPago === "Link de pago") {
-    mensaje += "🔗 Te compartiremos el enlace de pago por este medio.\n";
+    mensaje += " Te compartiremos el enlace de pago por este medio.\n";
   }
 
   if (metodoPago === "Efectivo") {
-    mensaje += "💵 Coordina por este medio la forma de entrega y pago.\n";
+    mensaje += " Coordina por este medio la forma de entrega y pago.\n";
   }
 
   // ESTADO
   mensaje += "\n━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "⏳ *ESTADO: PENDIENTE DE CONFIRMACIÓN*\n";
+  mensaje += " *ESTADO: PENDIENTE DE CONFIRMACIÓN*\n";
   mensaje += "Tu pedido todavía no está confirmado.\n\n";
 
   // SIGUIENTES PASOS
-  mensaje += "📌 *¿QUÉ SIGUE?*\n\n";
-  mensaje += "1️⃣ Completa tu pago según el método elegido.\n";
-  mensaje += "2️⃣ Envía tu comprobante si corresponde.\n";
-  mensaje += "3️⃣ Espera la confirmación de disponibilidad.\n";
-  mensaje += "4️⃣ Recibe la confirmación de tu pedido.\n\n";
+  mensaje += " *¿QUÉ SIGUE?*\n\n";
+  mensaje += " Completa tu pago según el método elegido.\n";
+  mensaje += " Envía tu comprobante si corresponde.\n";
+  mensaje += " Espera la confirmación de disponibilidad.\n";
+  mensaje += " Recibe la confirmación de tu pedido.\n\n";
 
   // PIE
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += "🌐 *SEGUIMIENTO DE TU PEDIDO*\n";
+  mensaje += " *SEGUIMIENTO DE TU PEDIDO*\n";
   mensaje += `${CONFIG.urlSeguimiento}\n\n`;
-  mensaje += "❤️ ¡Gracias por elegir Littlefin Stream!\n";
-  mensaje += "✨ Tu entretenimiento comienza aquí.";
+  mensaje += " ¡Gracias por elegir Littlefin Stream!\n";
+  mensaje += " Tu entretenimiento comienza aquí.";
 
   return mensaje;
 }
