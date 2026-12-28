@@ -8,8 +8,7 @@ const CONFIG = {
   whatsapp: "5212201467666",
   banco: "BBVA",
   clabe: "012180 01576131777 3",
-  urlSeguimiento: "https://www.littlefinstream.com/gracias.html"
-};
+  urlSeguimiento: "https://littlein-stre.onrender.com/gracias;
 
 /* ================= GUARDAR ================= */
 
