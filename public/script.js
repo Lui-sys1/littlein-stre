@@ -1,6 +1,16 @@
 
 let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
 
+/* ================= CONFIGURACIÓN ================= */
+
+const CONFIG = {
+  nombreTienda: "LITTLEFIN STREAM",
+  whatsapp: "5212201467666",
+  banco: "BBVA",
+  clabe: "012180 01576131777 3",
+  urlSeguimiento: "https://www.littlefinstream.com/gracias.html"
+};
+
 /* ================= GUARDAR ================= */
 
 function guardarCarrito() {
@@ -10,7 +20,11 @@ function guardarCarrito() {
 /* ================= AGREGAR ================= */
 
 function agregarCarrito(nombre, precio) {
-  carrito.push({ nombre, precio: Number(precio) });
+  carrito.push({
+    nombre,
+    precio: Number(precio)
+  });
+
   guardarCarrito();
   actualizarContador();
   mostrarToast("Producto agregado 🛒");
@@ -27,10 +41,10 @@ function actualizarContador() {
 
   contador.textContent = carrito.length;
 
-  if (!document.head.querySelector('style[data-pulse="true"]')) {
+  if (!document.getElementById("estilos-pulse")) {
     const style = document.createElement("style");
+    style.id = "estilos-pulse";
 
-    style.setAttribute("data-pulse", "true");
     style.textContent = `
       @keyframes pulse {
         0% { transform: scale(1); }
@@ -47,7 +61,7 @@ function actualizarContador() {
   contador.style.animation = "pulse 0.6s ease-out";
 }
 
-/* ================= MÉTODO DE PAGO ================= */
+/* ================= MÉTODOS DE PAGO ================= */
 
 function actualizarMetodoPago(metodo) {
   const botones = {
@@ -60,10 +74,10 @@ function actualizarMetodoPago(metodo) {
     document.getElementById(id)?.classList.remove("activo");
   });
 
-  const botonSeleccionado = botones[metodo];
-
-  if (botonSeleccionado) {
-    document.getElementById(botonSeleccionado)?.classList.add("activo");
+  if (botones[metodo]) {
+    document
+      .getElementById(botones[metodo])
+      ?.classList.add("activo");
   }
 
   const texto = document.getElementById("metodo-seleccionado");
@@ -76,24 +90,21 @@ function actualizarMetodoPago(metodo) {
 }
 
 function seleccionarPago(metodo) {
-  const metodosPermitidos = [
+  const permitidos = [
     "Transferencia",
     "Link de pago",
     "Efectivo"
   ];
 
-  if (!metodosPermitidos.includes(metodo)) return;
+  if (!permitidos.includes(metodo)) return;
 
   localStorage.setItem("metodoPago", metodo);
   actualizarMetodoPago(metodo);
 }
 
-/* ================= RESTAURAR MÉTODO ================= */
-
 function restaurarMetodoPago() {
-  const metodoGuardado = localStorage.getItem("metodoPago");
-
-  actualizarMetodoPago(metodoGuardado);
+  const metodo = localStorage.getItem("metodoPago");
+  actualizarMetodoPago(metodo);
 }
 
 /* ================= MOSTRAR CARRITO ================= */
@@ -126,11 +137,11 @@ function mostrarCarrito() {
             Streaming Premium
           </span>
 
-          <h4></h4>
-          <strong>${precio.toLocaleString("es-MX", {
-            style: "currency",
-            currency: "MXN"
-          })}</strong>
+          <h4 class="nombre-producto"></h4>
+
+          <strong>
+            ${formatearMoneda(precio)}
+          </strong>
         </div>
       </div>
 
@@ -143,52 +154,58 @@ function mostrarCarrito() {
       </button>
     `;
 
-    // Insertar el nombre como texto para evitar interpretar HTML.
-    div.querySelector("h4").textContent = item.nombre;
+    div.querySelector(".nombre-producto").textContent =
+      item.nombre;
 
     lista.appendChild(div);
   });
 
-  let descuento = 0;
-
-  if (carrito.length >= 6) {
-    descuento = 0.10;
-  } else if (carrito.length >= 3) {
-    descuento = 0.05;
-  }
+  const descuento = carrito.length >= 6
+    ? 0.10
+    : carrito.length >= 3
+      ? 0.05
+      : 0;
 
   const descuentoMonto = subtotal * descuento;
   const totalFinal = subtotal - descuentoMonto;
 
   if (subtotalTexto) {
-    subtotalTexto.textContent = `$${subtotal.toFixed(2)}`;
+    subtotalTexto.textContent = formatearMoneda(subtotal);
   }
 
   if (descuentoTexto) {
-    descuentoTexto.textContent = `-$${descuentoMonto.toFixed(2)}`;
+    descuentoTexto.textContent =
+      `-${formatearMoneda(descuentoMonto)}`;
   }
 
   if (totalTexto) {
-    totalTexto.textContent = `$${totalFinal.toFixed(2)}`;
+    totalTexto.textContent = formatearMoneda(totalFinal);
   }
 
-  const cantidadProductos =
-    document.getElementById("cantidad-productos");
+  const cantidad = document.getElementById("cantidad-productos");
 
-  if (cantidadProductos) {
-    cantidadProductos.textContent =
-      `${carrito.length} productos`;
+  if (cantidad) {
+    cantidad.textContent = `${carrito.length} productos`;
   }
 
   const btnPagar = document.querySelector(".btn-pagar");
 
   if (btnPagar) {
     btnPagar.textContent =
-      `Finalizar compra • $${totalFinal.toFixed(2)}`;
+      `🔒 Finalizar compra • ${formatearMoneda(totalFinal)}`;
   }
 }
 
-/* ================= ELIMINAR ================= */
+/* ================= FORMATO DE MONEDA ================= */
+
+function formatearMoneda(cantidad) {
+  return Number(cantidad).toLocaleString("es-MX", {
+    style: "currency",
+    currency: "MXN"
+  });
+}
+
+/* ================= ELIMINAR PRODUCTO ================= */
 
 function eliminarProducto(index) {
   carrito.splice(index, 1);
@@ -198,7 +215,7 @@ function eliminarProducto(index) {
   actualizarContador();
 }
 
-/* ================= VACIAR ================= */
+/* ================= VACIAR CARRITO ================= */
 
 function vaciarCarrito() {
   carrito = [];
@@ -217,14 +234,19 @@ function generarID() {
 /* ================= FECHA ================= */
 
 function obtenerFecha() {
-  return new Date().toLocaleDateString("es-MX");
+  return new Date().toLocaleDateString("es-MX", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
 }
 
-/* ================= CALCULAR TOTAL ================= */
+/* ================= CALCULAR COMPRA ================= */
 
 function calcularCompra() {
   const subtotal = carrito.reduce(
-    (acumulado, item) => acumulado + (Number(item.precio) || 0),
+    (acumulado, item) =>
+      acumulado + (Number(item.precio) || 0),
     0
   );
 
@@ -244,7 +266,7 @@ function calcularCompra() {
   };
 }
 
-/* ================= GENERAR MENSAJE ================= */
+/* ================= GENERAR TICKET ================= */
 
 function generarMensajePedido(datos) {
   const {
@@ -257,34 +279,79 @@ function generarMensajePedido(datos) {
     totalFinal
   } = datos;
 
-  let mensaje = "🧾 *Nuevo Pedido - Littlefin Stream*\n\n";
+  let mensaje = "";
 
-  mensaje += `📦 *ID de pedido:* ${idPedido}\n`;
-  mensaje += `📅 *Fecha:* ${fecha}\n\n`;
-  mensaje += `👤 *Cliente:*\n${nombreCliente}\n\n`;
+  // ENCABEZADO
+  mensaje += "╭━━━━━━━━━━━━━━━━━━━━━━╮\n";
+  mensaje += "       🌊 LITTLEFIN STREAM\n";
+  mensaje += "       ✨ TICKET DE PEDIDO\n";
+  mensaje += "╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n";
 
-  mensaje += "🛒 *Productos:*\n";
+  // IDENTIFICACIÓN
+  mensaje += "🧾 *PEDIDO GENERADO*\n";
+  mensaje += `🆔 Folio: *${idPedido}*\n`;
+  mensaje += `📅 Fecha: ${fecha}\n\n`;
 
-  carrito.forEach(item => {
-    mensaje += `• ${item.nombre} - $${Number(item.precio).toFixed(2)}\n`;
+  // CLIENTE
+  mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "👤 *DATOS DEL CLIENTE*\n";
+  mensaje += `${nombreCliente}\n\n`;
+
+  // PRODUCTOS
+  mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "🛍️ *DETALLE DE TU PEDIDO*\n\n";
+
+  carrito.forEach((item, index) => {
+    mensaje += `${index + 1}. *${item.nombre}*\n`;
+    mensaje += `   Precio: ${formatearMoneda(item.precio)}\n\n`;
   });
 
-  mensaje += `\n💰 Subtotal: $${subtotal.toFixed(2)}`;
-  mensaje += `\nDescuento: -$${descuentoMonto.toFixed(2)}`;
-  mensaje += `\nTotal: *$${totalFinal.toFixed(2)}*`;
+  // RESUMEN
+  mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "💰 *RESUMEN DE COMPRA*\n\n";
+  mensaje += `Subtotal: ${formatearMoneda(subtotal)}\n`;
+  mensaje += `Descuento: -${formatearMoneda(descuentoMonto)}\n`;
+  mensaje += "──────────────────────\n";
+  mensaje += `💵 *TOTAL A PAGAR: ${formatearMoneda(totalFinal)}*\n\n`;
 
-  mensaje += `\n\n💳 Método de pago: ${metodoPago}`;
+  // MÉTODO DE PAGO
+  mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "💳 *MÉTODO DE PAGO*\n";
+  mensaje += `${metodoPago}\n\n`;
 
   if (metodoPago === "Transferencia") {
-    mensaje += "\n\n🏦 *Datos para transferencia:*";
-    mensaje += "\nBanco: BBVA";
-    mensaje += "\nCLABE: 012180 01576131777 3";
-    mensaje += "\n\n📸 *Envía tu comprobante por este medio*";
+    mensaje += "🏦 *DATOS PARA TRANSFERENCIA*\n";
+    mensaje += `Banco: ${CONFIG.banco}\n`;
+    mensaje += `CLABE: ${CONFIG.clabe}\n\n`;
+    mensaje += "📸 Envía tu comprobante por este medio.\n";
   }
 
-  mensaje += "\n\n📌 ¿Me confirmas disponibilidad?";
-  mensaje += "\n\n🌐 https://www.littlefinstream.com/gracias.html";
-  mensaje += "\n\n🙏 Gracias por tu pedido";
+  if (metodoPago === "Link de pago") {
+    mensaje += "🔗 Te compartiremos el enlace de pago por este medio.\n";
+  }
+
+  if (metodoPago === "Efectivo") {
+    mensaje += "💵 Coordina por este medio la forma de entrega y pago.\n";
+  }
+
+  // ESTADO
+  mensaje += "\n━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "⏳ *ESTADO: PENDIENTE DE CONFIRMACIÓN*\n";
+  mensaje += "Tu pedido todavía no está confirmado.\n\n";
+
+  // SIGUIENTES PASOS
+  mensaje += "📌 *¿QUÉ SIGUE?*\n\n";
+  mensaje += "1️⃣ Completa tu pago según el método elegido.\n";
+  mensaje += "2️⃣ Envía tu comprobante si corresponde.\n";
+  mensaje += "3️⃣ Espera la confirmación de disponibilidad.\n";
+  mensaje += "4️⃣ Recibe la confirmación de tu pedido.\n\n";
+
+  // PIE
+  mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
+  mensaje += "🌐 *SEGUIMIENTO DE TU PEDIDO*\n";
+  mensaje += `${CONFIG.urlSeguimiento}\n\n`;
+  mensaje += "❤️ ¡Gracias por elegir Littlefin Stream!\n";
+  mensaje += "✨ Tu entretenimiento comienza aquí.";
 
   return mensaje;
 }
@@ -292,64 +359,61 @@ function generarMensajePedido(datos) {
 /* ================= OVERLAY ================= */
 
 function mostrarOverlay() {
-  const anterior = document.getElementById("overlay-proceso");
-
-  if (anterior) anterior.remove();
+  document.getElementById("overlay-proceso")?.remove();
 
   const overlay = document.createElement("div");
   overlay.id = "overlay-proceso";
 
   overlay.innerHTML = `
     <div class="contenido-overlay">
-      <div class="texto-overlay">Procesando pedido...</div>
+      <div class="texto-overlay">
+        Preparando tu pedido...
+      </div>
       <div class="loader"></div>
     </div>
   `;
 
-  const style = document.createElement("style");
-
-  style.textContent = `
-    #overlay-proceso {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      background: rgba(0,0,0,0.85);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: white;
-      z-index: 9999;
-    }
-
-    .contenido-overlay {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-    }
-
-    .texto-overlay {
-      font-size: 18px;
-    }
-
-    .loader {
-      border: 5px solid #1f2937;
-      border-top: 5px solid #22c55e;
-      border-radius: 50%;
-      width: 40px;
-      height: 40px;
-      animation: spin 1s linear infinite;
-    }
-
-    @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
-    }
-  `;
-
   if (!document.getElementById("estilos-overlay")) {
+    const style = document.createElement("style");
     style.id = "estilos-overlay";
+
+    style.textContent = `
+      #overlay-proceso {
+        position: fixed;
+        inset: 0;
+        background: rgba(0,0,0,0.88);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        z-index: 99999;
+      }
+
+      .contenido-overlay {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 20px;
+      }
+
+      .texto-overlay {
+        font-size: 18px;
+      }
+
+      .loader {
+        border: 5px solid #1f2937;
+        border-top: 5px solid #22c55e;
+        border-radius: 50%;
+        width: 42px;
+        height: 42px;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+    `;
+
     document.head.appendChild(style);
   }
 
@@ -366,14 +430,25 @@ function pagar() {
   if (pagando) return;
 
   if (carrito.length === 0) {
-    alert("Carrito vacío");
+    alert("Tu carrito está vacío.");
     return;
   }
 
   const metodoPago = localStorage.getItem("metodoPago");
 
   if (!metodoPago) {
-    alert("Selecciona un método de pago");
+    alert("Selecciona un método de pago.");
+    return;
+  }
+
+  const metodosPermitidos = [
+    "Transferencia",
+    "Link de pago",
+    "Efectivo"
+  ];
+
+  if (!metodosPermitidos.includes(metodoPago)) {
+    alert("El método de pago seleccionado no es válido.");
     return;
   }
 
@@ -409,13 +484,13 @@ function pagar() {
     totalFinal
   });
 
-  // WhatsApp debe recibir el texto codificado en UTF-8.
-  const url = `https://wa.me/5212201467666?text=${encodeURIComponent(mensaje)}`;
-
-  pagando = true;
+  const url =
+    `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensaje)}`;
 
   try {
     localStorage.setItem("ultimoPedido", idPedido);
+
+    pagando = true;
 
     const overlay = mostrarOverlay();
 
@@ -425,30 +500,23 @@ function pagar() {
       if (contenido) {
         contenido.innerHTML = `
           <div style="font-size:50px;">✅</div>
-          <div>Pedido preparado</div>
+          <div>¡Tu ticket está listo!</div>
+          <small>Abriendo WhatsApp...</small>
         `;
       }
-    }, 1500);
+    }, 900);
 
     setTimeout(() => {
-      // No vaciar el carrito antes de confirmar que se abrió WhatsApp.
-      try {
-        window.location.href = url;
-      } catch (error) {
-        console.error("Error al abrir WhatsApp:", error);
-        overlay.remove();
-        pagando = false;
-        alert("No fue posible abrir WhatsApp. Intenta nuevamente.");
-      }
-    }, 2600);
+      window.location.href = url;
+    }, 1600);
 
   } catch (error) {
-    console.error("Error al preparar el pedido:", error);
+    console.error("Error al generar el pedido:", error);
 
     document.getElementById("overlay-proceso")?.remove();
     pagando = false;
 
-    alert("Ocurrió un error al preparar tu pedido. Intenta nuevamente.");
+    alert("No se pudo preparar tu pedido. Intenta nuevamente.");
   }
 }
 
@@ -477,8 +545,9 @@ if (buscador) {
     document.querySelectorAll(".card").forEach(card => {
       const contenido = card.textContent.toLowerCase();
 
-      card.style.display =
-        contenido.includes(texto) ? "block" : "none";
+      card.style.display = contenido.includes(texto)
+        ? "block"
+        : "none";
     });
   });
 }
@@ -492,7 +561,7 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-/* ================= TOAST ================= */
+/* ================= NOTIFICACIONES ================= */
 
 function mostrarToast(texto) {
   const toast = document.createElement("div");
@@ -502,19 +571,20 @@ function mostrarToast(texto) {
   toast.style.position = "fixed";
   toast.style.bottom = "20px";
   toast.style.right = "20px";
-  toast.style.background = "linear-gradient(135deg, #22c55e, #4ade80)";
+  toast.style.background =
+    "linear-gradient(135deg, #22c55e, #4ade80)";
   toast.style.color = "white";
   toast.style.padding = "12px 20px";
   toast.style.borderRadius = "10px";
   toast.style.zIndex = "999";
   toast.style.fontWeight = "600";
-  toast.style.boxShadow = "0 8px 20px rgba(34,197,94,0.35)";
-  toast.style.animation = "slideIn 0.3s ease-out";
+  toast.style.boxShadow =
+    "0 8px 20px rgba(34,197,94,0.35)";
 
   if (!document.getElementById("estilos-toast")) {
     const style = document.createElement("style");
-
     style.id = "estilos-toast";
+
     style.textContent = `
       @keyframes slideIn {
         from {
@@ -542,6 +612,8 @@ function mostrarToast(texto) {
     document.head.appendChild(style);
   }
 
+  toast.style.animation = "slideIn 0.3s ease-out";
+
   document.body.appendChild(toast);
 
   setTimeout(() => {
@@ -563,7 +635,10 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/sw.js")
       .catch(error => {
-        console.error("Error al registrar Service Worker:", error);
+        console.error(
+          "Error al registrar Service Worker:",
+          error
+        );
       });
   });
 }
