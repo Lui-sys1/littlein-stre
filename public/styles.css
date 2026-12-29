@@ -1819,6 +1819,12 @@ footer p {
 
     font-size: 20px;
   }
+
+  /* Evita mostrar precios antiguos mientras Firebase valida el catálogo */
+html.catalog-loading .card .price {
+  visibility: hidden;
+}
+  
 }
 
 
