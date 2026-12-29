@@ -507,8 +507,17 @@ function pagar() {
     }, 900);
 
     setTimeout(() => {
-      window.location.href = url;
-    }, 1600);
+  // Limpiar carrito después de generar el ticket
+  carrito = [];
+  guardarCarrito();
+
+  // Actualizar la interfaz
+  mostrarCarrito();
+  actualizarContador();
+
+  // Abrir WhatsApp con el pedido generado
+  window.location.href = url;
+}, 1600);
 
   } catch (error) {
     console.error("Error al generar el pedido:", error);
