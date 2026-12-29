@@ -1,0 +1,39 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasAdminClaim() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    match /orders/{orderId} {
+      allow get, list: if hasAdminClaim();
+      allow create, update, delete: if false;
+    }
+
+    match /customers/{customerId} {
+      allow get: if hasAdminClaim()
+        || (isSignedIn() && resource.data.authUid == request.auth.uid);
+      allow list: if hasAdminClaim();
+      allow create, update, delete: if false;
+    }
+
+    match /admins/{adminUid} {
+      allow get: if hasAdminClaim() && request.auth.uid == adminUid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get, list: if hasAdminClaim();
+      allow create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -35,6 +35,90 @@ const CONFIG = {
   urlSeguimiento: "https://littlein-stre.onrender.com/gracias"
 };
 
+const CHECKOUT_REQUEST_STORAGE_KEY = "checkoutRequestPendiente";
+
+function tieneCheckoutPendiente() {
+  return localStorage.getItem(CHECKOUT_REQUEST_STORAGE_KEY) !== null;
+}
+
+function bloquearEdicionCarrito(bloqueado = tieneCheckoutPendiente()) {
+  document.querySelectorAll(".opcion-pago").forEach(button => {
+    button.disabled = bloqueado;
+  });
+  document.querySelectorAll(".btn-eliminar").forEach(button => {
+    button.disabled = bloqueado;
+  });
+
+  const campoNombre = document.getElementById("nombre-cliente");
+  if (campoNombre) campoNombre.readOnly = bloqueado;
+
+  const botonVaciar = document.querySelector(".btn-vaciar");
+  if (botonVaciar) botonVaciar.disabled = bloqueado || carrito.length === 0;
+}
+
+async function obtenerHuellaCheckout(datos) {
+  if (!window.crypto?.subtle || !window.TextEncoder) {
+    throw new Error("Este navegador no permite asegurar el reintento del pedido.");
+  }
+
+  const bytes = new TextEncoder().encode(JSON.stringify(datos));
+  const digest = await window.crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), byte =>
+    byte.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+function nuevaClaveIdempotencia() {
+  if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+
+  if (window.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(16);
+    window.crypto.getRandomValues(bytes);
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  throw new Error("Este navegador no permite generar una clave segura para el pedido.");
+}
+
+async function obtenerSolicitudCheckout(datos) {
+  const huella = await obtenerHuellaCheckout(datos);
+  const guardada = localStorage.getItem(CHECKOUT_REQUEST_STORAGE_KEY);
+
+  if (guardada !== null) {
+    let solicitud;
+    try {
+      solicitud = JSON.parse(guardada);
+    } catch {
+      throw new Error("La solicitud pendiente no se puede validar. Conserva el carrito y contacta a soporte.");
+    }
+
+    if (
+      !solicitud ||
+      typeof solicitud.requestId !== "string" ||
+      typeof solicitud.fingerprint !== "string" ||
+      solicitud.fingerprint !== huella
+    ) {
+      throw new Error("Hay una solicitud pendiente con otros datos. Restáuralos y vuelve a intentar para evitar duplicados.");
+    }
+
+    return solicitud;
+  }
+
+  const solicitud = {
+    requestId: nuevaClaveIdempotencia(),
+    fingerprint: huella
+  };
+  const serializada = JSON.stringify(solicitud);
+  localStorage.setItem(CHECKOUT_REQUEST_STORAGE_KEY, serializada);
+
+  if (localStorage.getItem(CHECKOUT_REQUEST_STORAGE_KEY) !== serializada) {
+    localStorage.removeItem(CHECKOUT_REQUEST_STORAGE_KEY);
+    throw new Error("No se pudo guardar la clave de protección contra pedidos duplicados.");
+  }
+
+  return solicitud;
+}
+
 /* ================= GUARDAR ================= */
 
 function guardarCarrito() {
@@ -105,17 +189,25 @@ function guardarPedidoVerificado(pedido) {
     throw new Error("El pedido pendiente guardado tiene un formato inválido.");
   }
 
-  const folios = historial.map(item => item?.folio);
-  if (pendienteAnterior?.folio) folios.push(pendienteAnterior.folio);
-  if (datosAnteriores.ultimoPedido) folios.push(datosAnteriores.ultimoPedido);
+  const pedidoSerializado = JSON.stringify(pedido);
+  const registrosConFolio = [
+    ...historial.filter(item => item?.folio === pedido.folio),
+    ...(pendienteAnterior?.folio === pedido.folio ? [pendienteAnterior] : [])
+  ];
 
-  if (folios.includes(pedido.folio)) {
+  if (registrosConFolio.some(item => JSON.stringify(item) !== pedidoSerializado)) {
+    throw new Error(`El folio ${pedido.folio} ya existe con datos diferentes.`);
+  }
+
+  if (registrosConFolio.length === 0 && datosAnteriores.ultimoPedido === pedido.folio) {
     throw new Error(`El folio ${pedido.folio} ya existe en el almacenamiento local.`);
   }
 
-  const historialNuevo = [...historial, pedido];
+  const historialIncluyePedido = historial.some(item =>
+    item?.folio === pedido.folio && JSON.stringify(item) === pedidoSerializado
+  );
+  const historialNuevo = historialIncluyePedido ? historial : [...historial, pedido];
   const historialSerializado = JSON.stringify(historialNuevo);
-  const pedidoSerializado = JSON.stringify(pedido);
 
   try {
     localStorage.setItem("pedidosPendientes", historialSerializado);
@@ -161,8 +253,34 @@ function limpiarCarritoVerificado(folio) {
 /* ================= AGREGAR ================= */
 
 function agregarCarrito(nombre, precio) {
+  if (pagando || tieneCheckoutPendiente()) {
+    mostrarToast("Hay un pedido pendiente de respuesta. Reintenta desde el carrito antes de agregar productos.");
+    return;
+  }
+
   const nombreSeguro = typeof nombre === "string" ? nombre.trim().slice(0, 120) : "";
-  const precioSeguro = Number(precio);
+  const catalogo = window.littlefinCatalog;
+  if (
+    window.littlefinCatalogLoadError ||
+    (window.littlefinFirebaseConfigured && !catalogo)
+  ) {
+    mostrarToast("Espera a que se valide el catálogo actualizado.");
+    return;
+  }
+
+  const productoCatalogo = catalogo instanceof Map ? catalogo.get(nombreSeguro) : null;
+  if (productoCatalogo && !productoCatalogo.active) {
+    mostrarToast("Este producto no está disponible temporalmente.");
+    return;
+  }
+  if (catalogo instanceof Map && !productoCatalogo) {
+    mostrarToast("Este producto no se encuentra en el catálogo vigente.");
+    return;
+  }
+
+  const precioSeguro = productoCatalogo
+    ? productoCatalogo.price
+    : Number(precio);
 
   if (!nombreSeguro || !Number.isFinite(precioSeguro) || precioSeguro < 0) {
     mostrarToast("No se pudo agregar el producto");
@@ -173,7 +291,8 @@ function agregarCarrito(nombre, precio) {
   carrito.push({
     nombre: nombreSeguro,
     precio: precioSeguro,
-    cantidad: 1
+    cantidad: 1,
+    disponible: true
   });
 
   try {
@@ -189,6 +308,34 @@ function agregarCarrito(nombre, precio) {
   actualizarContador();
   mostrarToast("Producto agregado 🛒");
 }
+
+function actualizarPreciosCarrito(catalogo) {
+  if (!(catalogo instanceof Map)) {
+    throw new Error("El catálogo del servidor no es válido.");
+  }
+
+  const carritoAnterior = carrito.map(item => ({ ...item }));
+  carrito = carrito.map(item => {
+    const producto = catalogo.get(item.nombre);
+    return producto
+      ? { ...item, precio: producto.price, disponible: producto.active }
+      : { ...item, disponible: false };
+  });
+
+  try {
+    guardarCarrito();
+  } catch (error) {
+    carrito = carritoAnterior;
+    console.error("No se pudieron actualizar los precios del carrito:", error?.message || "unknown");
+    mostrarToast("No se pudieron actualizar los precios del carrito.");
+    return;
+  }
+
+  mostrarCarrito();
+  actualizarContador();
+}
+
+window.actualizarPreciosCarrito = actualizarPreciosCarrito;
 
 /* ================= CONTADOR ================= */
 
@@ -254,6 +401,11 @@ function actualizarMetodoPago(metodo) {
 }
 
 function seleccionarPago(metodo) {
+  if (pagando || tieneCheckoutPendiente()) {
+    mostrarToast("Completa o reintenta el pedido pendiente antes de cambiar el método de pago.");
+    return;
+  }
+
   const permitidos = [
     "Transferencia",
     "Link de pago",
@@ -330,6 +482,13 @@ function mostrarCarrito() {
     div.querySelector(".nombre-producto").textContent =
       item.nombre;
 
+    if (item.disponible === false) {
+      const aviso = document.createElement("small");
+      aviso.className = "producto-no-disponible";
+      aviso.textContent = "Temporalmente no disponible. Elimínalo para continuar.";
+      div.querySelector(".item-info").appendChild(aviso);
+    }
+
     lista.appendChild(div);
   });
 
@@ -345,6 +504,9 @@ function mostrarCarrito() {
 
   const descuentoMonto = subtotal * descuento;
   const totalFinal = subtotal - descuentoMonto;
+  const contieneProductosNoDisponibles = carrito.some(item => item.disponible === false);
+  const catalogoNoDisponible = window.littlefinFirebaseConfigured &&
+    (!window.littlefinCatalog || window.littlefinCatalogLoadError);
 
   if (subtotalTexto) {
     subtotalTexto.textContent = formatearMoneda(subtotal);
@@ -376,11 +538,20 @@ function mostrarCarrito() {
     if (btnVaciar) btnVaciar.disabled = true;
   } else {
     if (btnPagar) {
-      btnPagar.disabled = false;
-      btnPagar.textContent = `🔒 Finalizar compra • ${formatearMoneda(totalFinal)}`;
+      btnPagar.disabled = pagando || contieneProductosNoDisponibles || catalogoNoDisponible;
+      btnPagar.textContent = contieneProductosNoDisponibles
+        ? "Retira los productos no disponibles"
+        : catalogoNoDisponible
+          ? "Catálogo no disponible"
+        : tieneCheckoutPendiente()
+          ? `Reintentar pedido pendiente • ${formatearMoneda(totalFinal)}`
+          : `🔒 Finalizar compra • ${formatearMoneda(totalFinal)}`;
     }
-    if (btnVaciar) btnVaciar.disabled = false;
+    if (btnVaciar) btnVaciar.disabled = pagando || tieneCheckoutPendiente();
   }
+
+  if (btnPagar) btnPagar.setAttribute("aria-busy", String(pagando));
+  bloquearEdicionCarrito(pagando || tieneCheckoutPendiente());
 }
 
 /* ================= FORMATO DE MONEDA ================= */
@@ -395,6 +566,11 @@ function formatearMoneda(cantidad) {
 /* ================= ELIMINAR PRODUCTO ================= */
 
 function eliminarProducto(index) {
+  if (pagando || tieneCheckoutPendiente()) {
+    mostrarToast("Reintenta el pedido pendiente antes de modificar el carrito.");
+    return;
+  }
+
   carrito.splice(index, 1);
 
   guardarCarrito();
@@ -405,6 +581,11 @@ function eliminarProducto(index) {
 /* ================= VACIAR CARRITO ================= */
 
 function vaciarCarrito() {
+  if (pagando || tieneCheckoutPendiente()) {
+    mostrarToast("Reintenta el pedido pendiente antes de vaciar el carrito.");
+    return;
+  }
+
   const carritoAnterior = carrito.map(item => ({ ...item }));
   carrito = [];
 
@@ -528,30 +709,25 @@ function generarMensajePedido(datos) {
     subtotal,
     descuentoMonto,
     totalFinal,
-    productos = []
+    productos = [],
+    estadoPedido = "PENDIENTE",
+    estadoPago = "PENDIENTE",
+    estadoEntrega = "PENDIENTE",
+    urlSeguimiento
   } = datos;
 
-  let mensaje = "";
-
-  // ENCABEZADO
-  mensaje += "╭━━━━━━━━━━━━━━━━━━━━━━╮\n";
-  mensaje += "       🛍️ LITTLEFIN STREAM\n";
-  mensaje += "       🎟️ TICKET DE PEDIDO\n";
+  let mensaje = "╭━━━━━━━━━━━━━━━━━━━━━━╮\n";
+  mensaje += "       LITTLEFIN STREAM\n";
+  mensaje += "       TICKET DE PEDIDO\n";
   mensaje += "╰━━━━━━━━━━━━━━━━━━━━━━╯\n\n";
-
-  // IDENTIFICACIÓN
-  mensaje += " *📋 PEDIDO GENERADO*\n";
-  mensaje += `  🔖 Folio: *${idPedido}*\n`;
-  mensaje += `  📅 Fecha: ${fecha}\n\n`;
-
-  // CLIENTE
+  mensaje += " *PEDIDO GENERADO*\n";
+  mensaje += `  Folio: *${idPedido}*\n`;
+  mensaje += `  Fecha: ${fecha}\n\n`;
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *👤 DATOS DEL CLIENTE*\n";
+  mensaje += " *DATOS DEL CLIENTE*\n";
   mensaje += `${nombreCliente}\n\n`;
-
-  // PRODUCTOS
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *🧾 DETALLE DE TU PEDIDO*\n\n";
+  mensaje += " *DETALLE DE TU PEDIDO*\n\n";
 
   productos.forEach((item, index) => {
     const cantidad = Number.isInteger(item.cantidad) && item.cantidad > 0
@@ -560,57 +736,48 @@ function generarMensajePedido(datos) {
     const precioUnitario = Number(item.precio);
 
     mensaje += `${index + 1}. *${item.nombre}*\n`;
-    mensaje += `   Precio unitario: ${formatearMoneda(precioUnitario)}\n`;
+    mensaje += `   Precio individual: ${formatearMoneda(precioUnitario)}\n`;
     mensaje += `   Cantidad: ${cantidad}\n`;
     mensaje += `   Precio: ${formatearMoneda(precioUnitario * cantidad)}\n\n`;
   });
 
-  // RESUMEN
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *💰 RESUMEN DE COMPRA*\n\n";
-  mensaje += `💵 Subtotal: ${formatearMoneda(subtotal)}\n`;
-  mensaje += `🏷️ Descuento: -${formatearMoneda(descuentoMonto)}\n`;
+  mensaje += " *RESUMEN DE COMPRA*\n\n";
+  mensaje += `Subtotal: ${formatearMoneda(subtotal)}\n`;
+  mensaje += `Descuento: -${formatearMoneda(descuentoMonto)}\n`;
   mensaje += "──────────────────────\n";
-  mensaje += ` *💰 TOTAL A PAGAR: ${formatearMoneda(totalFinal)}*\n\n`;
-
-  // MÉTODO DE PAGO
+  mensaje += ` *TOTAL A PAGAR: ${formatearMoneda(totalFinal)}*\n\n`;
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *💳 MÉTODO DE PAGO*\n";
+  mensaje += " *MÉTODO DE PAGO*\n";
   mensaje += `${metodoPago}\n\n`;
 
   if (metodoPago === "Transferencia") {
-    mensaje += " *🏦 DATOS PARA TRANSFERENCIA*\n";
+    mensaje += " *DATOS PARA TRANSFERENCIA*\n";
     mensaje += `Banco: ${CONFIG.banco}\n`;
     mensaje += `CLABE: ${CONFIG.clabe}\n\n`;
-    mensaje += " 📩 Envía tu comprobante por este medio.\n";
+    mensaje += "Envía tu comprobante por este medio.\n";
   }
 
   if (metodoPago === "Link de pago") {
-    mensaje += " 🔗 Te compartiremos el enlace de pago por este medio.\n";
+    mensaje += "Te compartiremos el enlace de pago por este medio.\n";
   }
 
   if (metodoPago === "Efectivo") {
-    mensaje += " 💵 Coordina por este medio la forma de entrega y pago.\n";
+    mensaje += "Coordina por este medio la forma de entrega y pago.\n";
   }
 
-  // ESTADO
   mensaje += "\n━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *📌 ESTADO: PENDIENTE DE CONFIRMACIÓN*\n";
-  mensaje += "Tu pedido todavía no está confirmado.\n\n";
-
-  // SIGUIENTES PASOS
-  mensaje += " *¿QUÉ SIGUE?*\n\n";
-  mensaje += " Completa tu pago según el método elegido.\n";
-  mensaje += " Envía tu comprobante si corresponde.\n";
-  mensaje += " Espera la confirmación de disponibilidad.\n";
-  mensaje += " Recibe la confirmación de tu pedido.\n\n";
-
-  // PIE
+  mensaje += " *ESTADO DEL PEDIDO*\n";
+  mensaje += `Pedido: ${estadoPedido}\n`;
+  mensaje += `Pago: ${estadoPago}\n`;
+  mensaje += `Entrega: ${estadoEntrega}\n`;
+  mensaje += "La preparación de este ticket no confirma el pago ni la entrega.\n\n";
+  mensaje += "Completa el pago según el método elegido y espera la confirmación.\n\n";
   mensaje += "━━━━━━━━━━━━━━━━━━━━━━\n";
-  mensaje += " *🔎 SEGUIMIENTO DE TU PEDIDO*\n";
-  mensaje += `${CONFIG.urlSeguimiento}\n\n`;
-  mensaje += " 🙏 ¡Gracias por elegir Littlefin Stream!\n";
-  mensaje += " Tu entretenimiento comienza aquí.";
+  mensaje += " *SEGUIMIENTO DE TU PEDIDO*\n";
+  mensaje += `${urlSeguimiento || CONFIG.urlSeguimiento}\n\n`;
+  mensaje += "Gracias por elegir Littlefin Stream.\n";
+  mensaje += "Tu entretenimiento comienza aquí.";
 
   return mensaje;
 }
@@ -685,7 +852,138 @@ function mostrarOverlay() {
 
 let pagando = false;
 
-function pagar() {
+function centavosValidos(valor, campo) {
+  if (typeof valor !== "number" || !Number.isFinite(valor) || valor < 0) {
+    throw new Error(`El importe ${campo} no es válido.`);
+  }
+
+  const centavos = Math.round(valor * 100);
+  if (!Number.isSafeInteger(centavos) || Math.abs(valor * 100 - centavos) > 0.000001) {
+    throw new Error(`El importe ${campo} no tiene precisión válida.`);
+  }
+
+  return centavos;
+}
+
+function agregarCantidades(items) {
+  const cantidades = new Map();
+  items.forEach(item => {
+    cantidades.set(item.name, (cantidades.get(item.name) || 0) + item.quantity);
+  });
+  return cantidades;
+}
+
+function validarPedidoRemoto(resultado, solicitud) {
+  const orden = resultado?.order;
+  const token = resultado?.trackingToken;
+
+  if (
+    !orden ||
+    typeof orden !== "object" ||
+    typeof orden.folio !== "string" ||
+    !/^LF-[A-Z0-9-]{5,64}$/i.test(orden.folio) ||
+    typeof orden.customerName !== "string" ||
+    typeof orden.paymentMethod !== "string" ||
+    !Array.isArray(orden.items) ||
+    !Number.isFinite(Date.parse(orden.createdAt)) ||
+    typeof orden.orderStatus !== "string" ||
+    typeof orden.paymentStatus !== "string" ||
+    typeof orden.deliveryStatus !== "string" ||
+    typeof token !== "string" ||
+    token.length < 24
+  ) {
+    throw new Error("El servidor no devolvió un pedido completo y válido. Reintenta con los mismos datos.");
+  }
+
+  if (
+    orden.customerName !== solicitud.customerName ||
+    orden.paymentMethod !== solicitud.paymentMethod ||
+    !["Transferencia", "Link de pago", "Efectivo"].includes(orden.paymentMethod)
+  ) {
+    throw new Error("Los datos del pedido devueltos por el servidor no coinciden con la solicitud.");
+  }
+
+  const productos = orden.items.map(item => {
+    if (
+      !item ||
+      typeof item.name !== "string" ||
+      !item.name.trim() ||
+      typeof item.unitPrice !== "number" ||
+      !Number.isFinite(item.unitPrice) ||
+      item.unitPrice < 0 ||
+      !Number.isInteger(item.quantity) ||
+      item.quantity < 1
+    ) {
+      throw new Error("El detalle de productos devuelto por el servidor no es válido.");
+    }
+
+    return {
+      nombre: item.name,
+      precio: item.unitPrice,
+      cantidad: item.quantity
+    };
+  });
+
+  if (productos.length === 0) {
+    throw new Error("El pedido devuelto por el servidor no contiene productos.");
+  }
+
+  const solicitados = agregarCantidades(solicitud.items);
+  const recibidos = agregarCantidades(productos.map(item => ({
+    name: item.nombre,
+    quantity: item.cantidad
+  })));
+  if (
+    solicitados.size !== recibidos.size ||
+    Array.from(solicitados).some(([nombre, cantidad]) => recibidos.get(nombre) !== cantidad)
+  ) {
+    throw new Error("Los productos devueltos por el servidor no coinciden con tu carrito.");
+  }
+
+  const subtotalCalculado = productos.reduce((total, item) =>
+    total + centavosValidos(item.precio, "unitario") * item.cantidad, 0);
+  const subtotal = centavosValidos(orden.subtotal, "subtotal");
+  const descuento = centavosValidos(orden.discount, "descuento");
+  const total = centavosValidos(orden.total, "total");
+  const cantidadTotal = productos.reduce((cantidad, item) => cantidad + item.cantidad, 0);
+  const tasaDescuento = cantidadTotal >= 6 ? 0.10 : cantidadTotal >= 3 ? 0.05 : 0;
+  const descuentoEsperado = Math.round(subtotalCalculado * tasaDescuento);
+
+  if (
+    subtotal !== subtotalCalculado ||
+    descuento !== descuentoEsperado ||
+    total !== subtotal - descuento
+  ) {
+    throw new Error("Los importes del pedido devuelto por el servidor no coinciden.");
+  }
+
+  const fechaISO = new Date(orden.createdAt).toISOString();
+  const fecha = new Date(fechaISO).toLocaleDateString("es-MX", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric"
+  });
+
+  return {
+    folio: orden.folio,
+    nombreCliente: orden.customerName,
+    metodoPago: orden.paymentMethod,
+    productos,
+    subtotal: subtotal / 100,
+    descuentoMonto: descuento / 100,
+    totalFinal: total / 100,
+    fecha,
+    fechaISO,
+    estado: orden.orderStatus,
+    estadoPedido: orden.orderStatus,
+    estadoPago: orden.paymentStatus,
+    estadoEntrega: orden.deliveryStatus,
+    paymentStatus: orden.paymentStatus,
+    deliveryStatus: orden.deliveryStatus
+  };
+}
+
+async function pagar() {
   if (pagando) return;
 
   const estadoCompra = document.getElementById("estado-compra");
@@ -732,65 +1030,113 @@ function pagar() {
   }
 
   nombreCliente = nombreCliente.slice(0, 80);
-  const carritoOriginal = carrito.map(item => ({ ...item }));
+  let carritoOriginal = carrito.map(item => ({ ...item }));
   let datosAnteriores = null;
+  let overlay = null;
+  let pedidoRemoto = null;
   let pedido;
-  let mensaje;
-  let url;
+  let urlWhatsApp;
 
   pagando = true;
   try {
-    localStorage.setItem("nombreCliente", nombreCliente);
+    bloquearEdicionCarrito(true);
+    mostrarCarrito();
+    overlay = mostrarOverlay();
 
-    const idPedido = generarID();
-    const fecha = obtenerFecha();
-    const productos = carrito.map(item => ({
-      nombre: String(item.nombre).trim().slice(0, 120),
-      precio: Number(item.precio),
-      cantidad: Number.isInteger(item.cantidad) && item.cantidad > 0 ? item.cantidad : 1
-    })).filter(item =>
-      item.nombre &&
-      Number.isFinite(item.precio) &&
-      item.precio >= 0
-    );
+    const catalogo = window.littlefinCatalogReady
+      ? await window.littlefinCatalogReady
+      : null;
+    if (
+      window.littlefinFirebaseConfigured &&
+      (!catalogo || window.littlefinCatalogLoadError)
+    ) {
+      throw new Error("No se pudo validar el catálogo actualizado. Recarga la página para volver a intentar.");
+    }
+    carritoOriginal = carrito.map(item => ({ ...item }));
+    if (carrito.some(item => item.disponible === false)) {
+      throw new Error("Retira los productos no disponibles antes de continuar.");
+    }
 
-    if (productos.length === 0) {
+    const productos = carrito.map(item => {
+      const nombre = typeof item.nombre === "string" ? item.nombre.trim().slice(0, 120) : "";
+      const precio = Number(item.precio);
+      const cantidad = Number.isInteger(item.cantidad) && item.cantidad > 0
+        ? item.cantidad
+        : 1;
+
+      if (!nombre || !Number.isFinite(precio) || precio < 0) {
+        throw new Error("El carrito contiene un producto o precio inválido.");
+      }
+
+      return { nombre, precio, cantidad };
+    });
+
+    const items = Array.from(agregarCantidades(productos.map(item => ({
+      name: item.nombre,
+      quantity: item.cantidad
+    }))), ([name, quantity]) => ({ name, quantity }));
+
+    if (items.length === 0) {
       throw new Error("No hay productos válidos en el carrito.");
     }
 
-    const productosSnapshot = productos.map(item => ({ ...item }));
-    const { subtotal, descuentoMonto, totalFinal } = calcularCompra();
+    if (!window.littlefinFirebaseReady) {
+      throw new Error("El servicio seguro de pedidos no está configurado.");
+    }
 
-    pedido = {
-      folio: idPedido,
-      nombreCliente,
-      metodoPago,
-      productos: productosSnapshot,
-      subtotal,
-      descuentoMonto,
-      totalFinal,
-      fecha,
-      fechaISO: new Date().toISOString(),
-      estado: "PENDIENTE DE CONFIRMACIÓN"
+    const client = await window.littlefinFirebaseReady;
+    if (!client || typeof client.call !== "function") {
+      throw new Error("El servicio seguro de pedidos no está disponible.");
+    }
+
+    localStorage.setItem("nombreCliente", nombreCliente);
+    const solicitudPedido = {
+      customerName: nombreCliente,
+      paymentMethod: metodoPago,
+      items
     };
-
-    datosAnteriores = guardarPedidoVerificado(pedido);
-
-    mensaje = generarMensajePedido({
-      idPedido,
-      fecha,
-      nombreCliente,
-      metodoPago,
-      subtotal,
-      descuentoMonto,
-      totalFinal,
-      productos: productosSnapshot
+    const solicitud = await obtenerSolicitudCheckout(solicitudPedido);
+    const resultado = await client.call("createOrder", {
+      ...solicitudPedido,
+      requestId: solicitud.requestId
     });
 
-    url = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensaje)}`;
+    pedido = validarPedidoRemoto(resultado, solicitudPedido);
+    pedidoRemoto = pedido;
 
-    limpiarCarritoVerificado(idPedido);
+    const urlSeguimiento = new URL("/gracias", window.location.origin);
+    urlSeguimiento.searchParams.set("folio", pedido.folio);
+    urlSeguimiento.hash = new URLSearchParams({
+      token: resultado.trackingToken
+    }).toString();
+
+    const mensaje = generarMensajePedido({
+      idPedido: pedido.folio,
+      fecha: pedido.fecha,
+      nombreCliente: pedido.nombreCliente,
+      metodoPago: pedido.metodoPago,
+      subtotal: pedido.subtotal,
+      descuentoMonto: pedido.descuentoMonto,
+      totalFinal: pedido.totalFinal,
+      productos: pedido.productos,
+      estadoPedido: pedido.estadoPedido,
+      estadoPago: pedido.estadoPago,
+      estadoEntrega: pedido.estadoEntrega,
+      urlSeguimiento: urlSeguimiento.toString()
+    });
+
+    if (!mensaje.trim()) {
+      throw new Error("No se pudo preparar el ticket del pedido.");
+    }
+
+    datosAnteriores = guardarPedidoVerificado(pedido);
+    urlWhatsApp = `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(mensaje)}`;
+    limpiarCarritoVerificado(pedido.folio);
     carrito = [];
+    localStorage.removeItem(CHECKOUT_REQUEST_STORAGE_KEY);
+    if (tieneCheckoutPendiente()) {
+      throw new Error("No se pudo cerrar el intento de pedido después de guardarlo.");
+    }
     mostrarCarrito();
     actualizarContador();
 
@@ -804,16 +1150,17 @@ function pagar() {
       }
     }
 
+    pagando = false;
+    bloquearEdicionCarrito(tieneCheckoutPendiente());
     mostrarCarrito();
     actualizarContador();
-    console.error("Error al preparar el pedido:", error);
-    document.getElementById("overlay-proceso")?.remove();
-    pagando = false;
-    mostrarEstado(`No se pudo guardar o preparar tu pedido: ${error.message}`);
+    console.error("Error al preparar el pedido:", error?.code || "unknown");
+    overlay?.remove();
+    mostrarEstado(pedidoRemoto
+      ? `El servidor generó el pedido ${pedidoRemoto.folio}, pero no se completó el guardado local. Reintenta sin cambiar los datos del carrito.`
+      : `No se pudo preparar el pedido: ${error.message}`);
     return;
   }
-
-  const overlay = mostrarOverlay();
 
   setTimeout(() => {
     const contenido = overlay.querySelector(".contenido-overlay");
@@ -828,7 +1175,7 @@ function pagar() {
   }, 900);
 
   setTimeout(() => {
-    window.location.href = url;
+    window.location.href = urlWhatsApp;
   }, 1600);
 }
 
@@ -849,6 +1196,7 @@ window.addEventListener("pageshow", () => {
   if (campoNombre) {
     campoNombre.value = localStorage.getItem("nombreCliente") || "";
   }
+  bloquearEdicionCarrito();
 });
 
 /* ================= BUSCADOR ================= */
@@ -873,8 +1221,10 @@ if (buscador) {
 
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
-    document.getElementById("overlay-proceso")?.remove();
-    pagando = false;
+    if (!pagando) {
+      document.getElementById("overlay-proceso")?.remove();
+    }
+    bloquearEdicionCarrito(pagando || tieneCheckoutPendiente());
   }
 });
 

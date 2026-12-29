@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="referrer" content="no-referrer">
 <title>Seguimiento de tu pedido - Littlefin Stream</title>
 
 <style>
@@ -183,11 +184,13 @@ a {
   <h1>¡Gracias por tu pedido!</h1>
   <h2>Littlefin Stream</h2>
   
-  <p>El pedido está pendiente de confirmación. Enviar el mensaje por WhatsApp no confirma el pedido ni el pago.</p>
+  <p id="aviso-pedido">El pedido está pendiente de confirmación. Enviar el mensaje por WhatsApp no confirma el pedido ni el pago.</p>
   <p id="pedido-no-disponible" role="status" hidden>No encontramos un pedido guardado en este navegador. Vuelve al carrito para preparar uno o contáctanos por WhatsApp.</p>
 
   <div class="detalles">
-    <p><strong>Estado:</strong> <span id="estado-pedido">No disponible</span></p>
+    <p><strong>Estado del pedido:</strong> <span id="estado-pedido">No disponible</span></p>
+    <p><strong>Estado del pago:</strong> <span id="estado-pago">No disponible</span></p>
+    <p><strong>Estado de entrega:</strong> <span id="estado-entrega">No disponible</span></p>
     <p><strong>Folio:</strong> <span id="folio-pedido">No disponible</span></p>
     <p><strong>Nombre:</strong> <span id="nombre-pedido">No disponible</span></p>
     <p><strong>Total:</strong> <span id="total-pedido">No disponible</span></p>
@@ -196,8 +199,6 @@ a {
     <p><strong>📱 WhatsApp:</strong> +52 1 220 146 7666</p>
     <p><strong>💬 Soporte:</strong> Disponible 24/7</p>
   </div>
-
-  <p>ID de tu pedido guardado en tu navegador</p>
 
   <div class="buttons">
     <a href="https://wa.me/5212201467666?text=Hola,%20quiero%20consultar%20mi%20pedido" class="btn-whatsapp">
@@ -237,8 +238,26 @@ try {
 }
 
 if (pedido) {
+  const estadoPedidoLocal =
+    typeof pedido.estadoPedido === "string" && pedido.estadoPedido
+      ? pedido.estadoPedido
+      : typeof pedido.estado === "string" && pedido.estado
+        ? pedido.estado
+        : "PENDIENTE";
   document.getElementById("estado-pedido").textContent =
-    "PENDIENTE DE CONFIRMACIÓN";
+    estadoPedidoLocal;
+  document.getElementById("estado-pago").textContent =
+    typeof pedido.estadoPago === "string" && pedido.estadoPago
+      ? pedido.estadoPago
+      : "PENDIENTE";
+  document.getElementById("estado-entrega").textContent =
+    typeof pedido.estadoEntrega === "string" && pedido.estadoEntrega
+      ? pedido.estadoEntrega
+      : "PENDIENTE";
+  document.getElementById("aviso-pedido").textContent =
+    estadoPedidoLocal === "PENDIENTE"
+      ? "El pedido está pendiente de confirmación según la copia local. Usa el enlace de seguimiento del ticket para consultar cambios; enviar WhatsApp no confirma el pago ni la entrega."
+      : "Este navegador muestra una copia local del estado. Usa el enlace de seguimiento del ticket para consultar cambios; enviar WhatsApp no confirma el pago ni la entrega.";
   document.getElementById("folio-pedido").textContent =
     pedido.folio;
   document.getElementById("nombre-pedido").textContent =
@@ -255,6 +274,7 @@ if (pedido) {
   document.getElementById("pedido-no-disponible").hidden = false;
 }
 </script>
+<script type="module" src="/src/order-tracking.js"></script>
 
 </body>
 </html>

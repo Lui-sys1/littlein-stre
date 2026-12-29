@@ -1,2 +1,35 @@
 node_modules/
 dist/
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.env
+*.secret
+*.secrets
+.secret.local
+functions/.secret.local
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+*-service-account*.json
+serviceAccount*.json
+*serviceAccount*.json
+*-firebase-adminsdk-*.json
+firebase-adminsdk*.json
+*.credentials.json
+
+# Local Firebase emulator data and logs
+.firebase/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+emulator-data/
+
+# Local agent backups
+.copilot-backups/
