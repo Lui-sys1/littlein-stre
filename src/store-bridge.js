@@ -54,6 +54,8 @@ window.littlefinCatalogReady = window.littlefinFirebaseReady
     window.littlefinCatalog = catalog;
     window.littlefinCatalogLoadError = false;
 
+    document.documentElement.classList.remove("catalog-loading");
+
     productButtons.forEach(button => {
       const expression = button.getAttribute("onclick") || "";
       const match = expression.match(/^agregarCarrito\('([^']+)'\s*,\s*\d+(?:\.\d+)?\s*\)$/);
