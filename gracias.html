@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>¡Gracias por tu compra! - Littlefin Stream</title>
+<title>Seguimiento de tu pedido - Littlefin Stream</title>
 
 <style>
 * {
@@ -180,14 +180,19 @@ a {
 <div class="container">
   <div class="check">✅</div>
   
-  <h1>¡Gracias por tu compra!</h1>
+  <h1>¡Gracias por tu pedido!</h1>
   <h2>Littlefin Stream</h2>
   
-  <p>Tu pedido ha sido recibido correctamente.</p>
-  <p>Nos pondremos en contacto contigo por WhatsApp para confirmar disponibilidad y procesar tu pago.</p>
+  <p>El pedido está pendiente de confirmación. Enviar el mensaje por WhatsApp no confirma el pedido ni el pago.</p>
+  <p id="pedido-no-disponible" role="status" hidden>No encontramos un pedido guardado en este navegador. Vuelve al carrito para preparar uno o contáctanos por WhatsApp.</p>
 
   <div class="detalles">
-    <p><strong>⏱️ Tiempo de espera:</strong> Pronto recibirás tu acceso</p>
+    <p><strong>Estado:</strong> <span id="estado-pedido">No disponible</span></p>
+    <p><strong>Folio:</strong> <span id="folio-pedido">No disponible</span></p>
+    <p><strong>Nombre:</strong> <span id="nombre-pedido">No disponible</span></p>
+    <p><strong>Total:</strong> <span id="total-pedido">No disponible</span></p>
+    <p><strong>Método:</strong> <span id="metodo-pedido">No disponible</span></p>
+    <p><strong>⏱️ Tiempo de espera:</strong> Confirmación después de recibir tu mensaje</p>
     <p><strong>📱 WhatsApp:</strong> +52 1 220 146 7666</p>
     <p><strong>💬 Soporte:</strong> Disponible 24/7</p>
   </div>
@@ -205,24 +210,50 @@ a {
 </div>
 
 <script>
-// 🔥 Mostrar ID del pedido
-const pedido = localStorage.getItem("ultimoPedido");
-if (pedido) {
-  // Si hay un elemento para mostrar el ID, pero en este diseño no lo hay
-  // Podrías agregar un párrafo si quieres mostrarlo
+let pedido = null;
+
+try {
+  const guardado = localStorage.getItem("pedidoPendiente");
+  if (guardado) {
+    const candidato = JSON.parse(guardado);
+    if (
+      candidato &&
+      typeof candidato === "object" &&
+      !Array.isArray(candidato) &&
+      typeof candidato.folio === "string" &&
+      candidato.folio.trim() &&
+      typeof candidato.nombreCliente === "string" &&
+      candidato.nombreCliente.trim() &&
+      typeof candidato.metodoPago === "string" &&
+      candidato.metodoPago.trim() &&
+      typeof candidato.totalFinal === "number" &&
+      Number.isFinite(candidato.totalFinal)
+    ) {
+      pedido = candidato;
+    }
+  }
+} catch (error) {
+  pedido = null;
 }
 
-// 🔥 Auto redirección (opcional, comentado para evitar redirección automática)
-let tiempo = 5;
-// const contador = document.getElementById("segundos");
-// const intervalo = setInterval(() => {
-//   tiempo--;
-//   if (contador) contador.textContent = tiempo;
-//   if (tiempo <= 0) {
-//     clearInterval(intervalo);
-//     window.location.href = "index.html";
-//   }
-// }, 1000);
+if (pedido) {
+  document.getElementById("estado-pedido").textContent =
+    "PENDIENTE DE CONFIRMACIÓN";
+  document.getElementById("folio-pedido").textContent =
+    pedido.folio;
+  document.getElementById("nombre-pedido").textContent =
+    pedido.nombreCliente;
+  document.getElementById("metodo-pedido").textContent =
+    pedido.metodoPago;
+
+  document.getElementById("total-pedido").textContent =
+    pedido.totalFinal.toLocaleString("es-MX", {
+      style: "currency",
+      currency: "MXN"
+    });
+} else {
+  document.getElementById("pedido-no-disponible").hidden = false;
+}
 </script>
 
 </body>
